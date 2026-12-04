@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    // Vitest 3 uses esbuild; Vite's React plugin configures Oxc for the app.
+    esbuild: mode === 'test' ? { jsx: 'automatic' } : undefined,
     // Emit relative asset URLs so the built app works when deployed in a subfolder.
     base: './',
     server: {

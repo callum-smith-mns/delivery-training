@@ -1,4 +1,3 @@
-import React from 'react'
 import TrainLine from './TrainLine'
 
 function TrainYard({ lineViews, onShipLine, onArrivalEnd }) {

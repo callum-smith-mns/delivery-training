@@ -39,8 +39,8 @@ function TrainLine({ view, onShipLine, onArrivalEnd }) {
     .join(' ')
   const canInteract = owned && !departing
   // Each settled, owned line scrolls its carriages horizontally on its own so a
-  // train longer than the screen stays fully reachable. Off during the
-  // arrival/departure slide so those transforms play across the full viewport.
+  // train longer than the screen stays fully reachable. During animations,
+  // scrolling is locked without changing the layout or current scroll offset.
   const scrollable = canInteract && !arriving
 
   function handleShip() {

@@ -623,53 +623,89 @@ test.describe('train resting alignment with horizontal scrolling', () => {
     expect(Math.abs(measured.restingOffset)).toBeLessThanOrEqual(1)
   })
 
-  test('the arrival slide lands at the same left resting position (no centre jump)', async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 900 })
-    await createTeamAs(page, 'Arrival Watcher')
-    await page.getByTestId('line-count-select').selectOption('4')
-    await page.getByTestId('start-round').click()
+  for (const width of [1440, 360]) {
+    for (const lineCount of [4, 1]) {
+      test(`animation boundaries do not jump at ${width}px with ${lineCount} lines`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 })
+        // Freeze at animation start, then seek to exact boundaries rather than
+        // sampling after a timeout that could miss a one-frame layout jump.
+        await page.addInitScript(() => {
+          document.addEventListener('animationstart', (event) => {
+            if (event.target.dataset.testid === 'train-line-1') {
+              for (const animation of event.target.getAnimations()) {
+                animation.pause()
+              }
+            }
+          })
+        })
+        await createTeamAs(page, 'Animation Watcher')
+        await page.getByTestId('line-count-select').selectOption(String(lineCount))
+        await page.getByTestId('start-round').click()
 
-    const train = page.getByTestId('train-line-1')
+        const train = page.getByTestId('train-line-1')
+        await expect(train).toHaveClass(/arriving/)
+        const arrival = await train.evaluate((element) => {
+          const animation = element.getAnimations()[0]
+          animation.pause()
+          animation.currentTime = 0
+          const startRight = element.getBoundingClientRect().right
+          animation.currentTime = animation.effect.getTiming().duration - 0.01
+          const end = element.getBoundingClientRect().toJSON()
+          const lineLeft = element.parentElement.getBoundingClientRect().left
+          animation.finish()
+          return { startRight, end, lineLeft }
+        })
+        expect(arrival.startRight).toBeLessThanOrEqual(0)
+        expect(Math.abs(arrival.end.x - arrival.lineLeft)).toBeLessThan(1)
+        await expect(train).not.toHaveClass(/arriving/)
+        const settled = await train.boundingBox()
+        for (const dimension of ['x', 'y', 'width', 'height']) {
+          expect(Math.abs(settled[dimension] - arrival.end[dimension])).toBeLessThan(1)
+        }
 
-    // While arriving the consist is translated in from the left (negative X).
-    await expect(train).toHaveClass(/arriving/)
-    const arrivingTransform = await train.evaluate(
-      (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41,
-    )
-    expect(arrivingTransform).toBeLessThan(0)
+        const carriageCount = await carriageCountForLine(page, 'line-1')
+        for (let index = 1; index <= carriageCount; index += 1) {
+          const carriage = page.getByTestId(`carriage-line-1-carriage-${index}`)
+          await carriage.scrollIntoViewIfNeeded()
+          await performDrag(page, page.getByTestId('parcel-parcel-1'), carriage)
+          await expect(page.getByTestId(`progress-line-1-carriage-${index}`)).toContainText('1/1')
+        }
 
-    // Once settled the transform is cleared and it rests flush left, meaning the
-    // slide ended exactly where the train sits (no snap from centre to left).
-    await waitForTrainsSettled(page)
-    const settled = await measureLine(page, 'line-1')
-    expect(Math.abs(settled.restingOffset)).toBeLessThanOrEqual(1)
-    const settledTransform = await train.evaluate(
-      (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41,
-    )
-    expect(Math.abs(settledTransform)).toBeLessThan(1)
-  })
-
-  test('the departure slide leaves from the left resting position', async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 900 })
-    await createTeamAs(page, 'Departure Watcher')
-    await page.getByTestId('line-count-select').selectOption('4')
-    await page.getByTestId('start-round').click()
-    await expect(page.getByTestId('carriage-line-1-carriage-1')).toBeVisible()
-    await waitForTrainsSettled(page)
-
-    const train = page.getByTestId('train-line-1')
-    const restingLeft = (await train.boundingBox()).x
-
-    await loadLineFully(page, 'line-1')
-    await page.getByTestId('ship-line-1').click()
-    await expect(train).toHaveClass(/departed/)
-
-    // The very start of the departure is anchored at the resting left position,
-    // then it slides rightwards off screen.
-    await page.waitForTimeout(300)
-    const midX = (await train.boundingBox()).x
-    expect(midX).toBeGreaterThan(restingLeft + 20)
-  })
+        const ship = page.getByTestId('ship-line-1')
+        await ship.scrollIntoViewIfNeeded()
+        const scroll = page.getByTestId('line-scroll-line-1')
+        const scrollLeft = await scroll.evaluate((element) => element.scrollLeft)
+        if (width === 360 && lineCount === 1) {
+          expect(scrollLeft).toBeGreaterThan(0)
+        }
+        const beforeDeparture = await train.boundingBox()
+        // Dispatch directly so Playwright does not scroll again after measuring.
+        // Pointer release also avoids dnd-kit's post-drag click suppression.
+        await ship.dispatchEvent('pointerup', { button: 0 })
+        await expect(train).toHaveClass(/departed/)
+        const departure = await train.evaluate((element) => {
+          const animation = element.getAnimations()[0]
+          animation.pause()
+          animation.currentTime = 0
+          const start = element.getBoundingClientRect().toJSON()
+          const scrollLeft = element.parentElement.scrollLeft
+          animation.currentTime = animation.effect.getTiming().duration / 2
+          const middleX = element.getBoundingClientRect().x
+          animation.currentTime = animation.effect.getTiming().duration
+          const endX = element.getBoundingClientRect().x
+          return { start, scrollLeft, middleX, endX }
+        })
+        for (const dimension of ['x', 'y', 'width', 'height']) {
+          expect(Math.abs(departure.start[dimension] - beforeDeparture[dimension])).toBeLessThan(1)
+        }
+        expect(departure.scrollLeft).toBe(scrollLeft)
+        expect(departure.middleX).toBeGreaterThan(departure.start.x)
+        expect(departure.endX).toBeGreaterThan(width)
+        await expect(train).toHaveCount(0)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      })
+    }
+  }
 })
 
 

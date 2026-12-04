@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   closestCenter,
   DndContext,
@@ -29,55 +29,11 @@ import {
   isLineReadyToShip,
 } from '../game/config'
 
-const EDGE_SCROLL_THRESHOLD = 80
-const MAX_EDGE_SCROLL_SPEED = 18
-
-export function getTeamUrl(teamCode) {
-  const url = new URL(window.location.href)
-  url.searchParams.set('team', teamCode)
-  return url.href
-}
-
-export function getEdgeScrollDelta(pointerY, viewportHeight) {
-  if (pointerY <= EDGE_SCROLL_THRESHOLD) {
-    return -Math.min(
-      MAX_EDGE_SCROLL_SPEED,
-      Math.max(1, EDGE_SCROLL_THRESHOLD - pointerY),
-    )
-  }
-
-  if (pointerY >= viewportHeight - EDGE_SCROLL_THRESHOLD) {
-    return Math.min(
-      MAX_EDGE_SCROLL_SPEED,
-      Math.max(1, pointerY - (viewportHeight - EDGE_SCROLL_THRESHOLD)),
-    )
-  }
-
-  return 0
-}
-
-// Scroll a line's carriages horizontally when the pointer nears its left/right
-// edge, so a parcel can be dragged onto carriages that sit off-screen.
-export function getHorizontalEdgeScrollDelta(pointerX, rectLeft, rectRight) {
-  const fromLeft = pointerX - rectLeft
-  const fromRight = rectRight - pointerX
-
-  if (fromLeft <= EDGE_SCROLL_THRESHOLD) {
-    return -Math.min(
-      MAX_EDGE_SCROLL_SPEED,
-      Math.max(1, EDGE_SCROLL_THRESHOLD - fromLeft),
-    )
-  }
-
-  if (fromRight <= EDGE_SCROLL_THRESHOLD) {
-    return Math.min(
-      MAX_EDGE_SCROLL_SPEED,
-      Math.max(1, EDGE_SCROLL_THRESHOLD - fromRight),
-    )
-  }
-
-  return 0
-}
+import {
+  getEdgeScrollDelta,
+  getHorizontalEdgeScrollDelta,
+  getTeamUrl,
+} from './gameSceneHelpers'
 
 // Only carriages the parcel actually overlaps are eligible (so dropping over
 // empty space or a full/disabled carriage loads nothing), and among those the
@@ -115,13 +71,16 @@ function GameScene({
   const [name, setName] = useState('')
   const [teamName, setTeamName] = useState('')
   const [joinCode, setJoinCode] = useState(queryTeamCode)
-  const [session, setSession] = useState(null)
+  const [session, setSession] = useState(() => {
+    const storedSession = getStoredSession()
+    return storedSession?.teamCode && storedSession?.playerId ? storedSession : null
+  })
   const [team, setTeam] = useState(null)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [draggingParcel, setDraggingParcel] = useState(null)
   const pointerRef = useRef(null)
-  const [roundComplete, setRoundComplete] = useState(false)
+  const [completedRoundStartedAt, setCompletedRoundStartedAt] = useState(null)
   // Parcel loading is entirely local: nothing is sent to the server until a
   // line is shipped. Keyed by `${lineId}:${cycleCount}` so a player's fresh
   // turn always starts empty. Shape: { [key]: { [carriageId]: parcelId[] } }.
@@ -140,7 +99,6 @@ function GameScene({
   // before the mutation cannot overwrite the fresh state with a stale snapshot.
   const mutationRef = useRef(0)
   const totalParcels = totalCarriages * parcelsPerCarriage
-  const [selectedLineCount, setSelectedLineCount] = useState(initialLineCount)
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -151,17 +109,31 @@ function GameScene({
     1,
     Math.min(initialLineCount, selectableLineCount),
   )
-
-  useEffect(() => {
+  const [selectedLineCount, setSelectedLineCount] = useState(
+    defaultSelectedLineCount,
+  )
+  const [previousDefaultLineCount, setPreviousDefaultLineCount] = useState(
+    defaultSelectedLineCount,
+  )
+  if (previousDefaultLineCount !== defaultSelectedLineCount) {
+    setPreviousDefaultLineCount(defaultSelectedLineCount)
     setSelectedLineCount(defaultSelectedLineCount)
-  }, [defaultSelectedLineCount])
+  }
 
-  useEffect(() => {
-    const storedSession = getStoredSession()
-    if (storedSession?.teamCode && storedSession?.playerId) {
-      setSession(storedSession)
-    }
-  }, [])
+  const roundStartedAt = team?.game?.startedAt
+  const [previousRoundStartedAt, setPreviousRoundStartedAt] = useState(
+    roundStartedAt,
+  )
+  // Reset before rendering a new round so children never see stale local loads
+  // or animation flags from the previous game.
+  if (previousRoundStartedAt !== roundStartedAt) {
+    setPreviousRoundStartedAt(roundStartedAt)
+    setLocalLoads({})
+    setArrivingLines({})
+    setDepartingLines({})
+    setShippedLines({})
+  }
+  const roundComplete = completedRoundStartedAt === roundStartedAt
 
   useEffect(() => {
     if (!draggingParcel) {
@@ -267,15 +239,10 @@ function GameScene({
     }
   }, [session])
 
-  // A fresh round wipes any local loading and arrival/departure animation
-  // bookkeeping from the previous game.
+  // A fresh round must detect each owned train as a new arrival.
   useEffect(() => {
-    setLocalLoads({})
-    setArrivingLines({})
-    setDepartingLines({})
-    setShippedLines({})
     prevOwnedRef.current = {}
-  }, [team?.game?.startedAt])
+  }, [roundStartedAt])
 
   // Detect the moment a train becomes this player's responsibility (either at
   // the start of the round or when the previous player ships it our way) and
@@ -305,18 +272,17 @@ function GameScene({
   // off screen before the completion screen replaces it.
   useEffect(() => {
     if (team?.status !== 'completed') {
-      setRoundComplete(false)
       return undefined
     }
 
     const timeoutId = window.setTimeout(() => {
-      setRoundComplete(true)
+      setCompletedRoundStartedAt(roundStartedAt)
     }, departureDurationMs)
 
     return () => {
       window.clearTimeout(timeoutId)
     }
-  }, [team?.status, departureDurationMs])
+  }, [team?.status, roundStartedAt, departureDurationMs])
 
   // Merge each server line with this player's local (unsent) loading, plus the
   // per-line arrival/departure/ownership flags the yard needs to render.

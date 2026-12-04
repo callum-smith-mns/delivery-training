@@ -1,4 +1,4 @@
-import React, { forwardRef } from 'react'
+import { forwardRef } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { useChristmasTheme } from '../theme'
 
