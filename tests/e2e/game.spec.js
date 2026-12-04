@@ -67,6 +67,12 @@ async function getActivePageForLine(pages, lineId) {
 // far more reliable than locator.dragTo for dnd-kit.
 async function performDrag(page, source, target, { expectDrop = true } = {}) {
   await waitForTrainsSettled(page)
+  if (expectDrop) {
+    // Keep the drop point away from the line's auto-scroll edges while dragging.
+    await target.evaluate((element) => {
+      element.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
+    })
+  }
   await source.scrollIntoViewIfNeeded()
   const sourceBox = await source.boundingBox()
   const targetBox = await target.boundingBox()
@@ -79,15 +85,14 @@ async function performDrag(page, source, target, { expectDrop = true } = {}) {
   await page.mouse.down()
   await page.mouse.move(targetX, targetY, { steps: 12 })
   await expect(page.getByTestId('drag-overlay')).toBeVisible()
+  await page.mouse.move(targetX + 1, targetY + 1)
+  await page.mouse.move(targetX, targetY)
 
   if (expectDrop) {
     // Wait until dnd-kit reports the pointer is over the target carriage (it
     // adds the drop-target class) so the drop registers deterministically on
     // the intended carriage, even when the machine is under load.
     await expect(target).toHaveClass(/drop-target/)
-  } else {
-    await page.mouse.move(targetX + 1, targetY + 1)
-    await page.mouse.move(targetX, targetY)
   }
   await page.mouse.up()
 }
@@ -688,7 +693,6 @@ test.describe('train resting alignment with horizontal scrolling', () => {
         const carriageCount = await carriageCountForLine(page, 'line-1')
         for (let index = 1; index <= carriageCount; index += 1) {
           const carriage = page.getByTestId(`carriage-line-1-carriage-${index}`)
-          await carriage.scrollIntoViewIfNeeded()
           await performDrag(page, page.getByTestId('parcel-parcel-1'), carriage)
           await expect(page.getByTestId(`progress-line-1-carriage-${index}`)).toContainText('1/1')
         }
