@@ -1,6 +1,7 @@
 // eslint-disable-next-line no-unused-vars
 import React from 'react'
 import { useDroppable } from '@dnd-kit/core'
+import { useChristmasTheme } from '../theme'
 
 function Carriage({
   lineId,
@@ -11,6 +12,7 @@ function Carriage({
   departing,
   departureRemaining,
 }) {
+  const isChristmas = useChristmasTheme()
   const loadedCount = loadedParcels.length
   const remaining = carriage.requiredParcels - loadedCount
   const displayedRemaining = departing ? departureRemaining ?? remaining : remaining
@@ -36,14 +38,20 @@ function Carriage({
       aria-label={`Carriage ${carriage.id}`}
     >
       <div className="carriage-art" aria-hidden="true">
-        <span className="wheel"></span>
-        <span className="wheel"></span>
+        {isChristmas ? (
+          <span className="sleigh-runner"></span>
+        ) : (
+          <>
+            <span className="wheel"></span>
+            <span className="wheel"></span>
+          </>
+        )}
       </div>
       <div className="carriage-progress" data-testid={`progress-${carriage.id}`}>
         {loadedCount}/{carriage.requiredParcels}
       </div>
       <p className="carriage-remaining">
-        {displayedRemaining} parcels needed
+        {displayedRemaining} {isChristmas ? 'presents' : 'parcels'} needed
       </p>
       {!canInteract && !departing ? (
         <p className="carriage-note">Waiting for active player</p>

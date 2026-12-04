@@ -1,12 +1,14 @@
 import React from 'react'
 import Parcel from './Parcel'
+import { useChristmasTheme } from '../theme'
 
 function Platform({ parcelSlots }) {
+  const isChristmas = useChristmasTheme()
   return (
-    <section className="platform" aria-label="Parcel platform">
+    <section className="platform" aria-label={isChristmas ? 'Present platform' : 'Parcel platform'}>
       <div className="platform-header">
-        <h2>Platform Cargo Queue</h2>
-        <p>Drag any parcel onto any carriage on the rails you control.</p>
+        <h2>{isChristmas ? "Santa's Present Queue" : 'Platform Cargo Queue'}</h2>
+        <p>Drag any {isChristmas ? 'present' : 'parcel'} onto any carriage on the rails you control.</p>
       </div>
       <div className="parcel-grid" data-testid="parcel-platform">
         {parcelSlots.map((slot) => {

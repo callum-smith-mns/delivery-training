@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test'
 
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 6, 15, 12))
+})
+
 async function createTeamAs(page, name, teamName = `${name} Crew`) {
   await page.goto('/')
   await page.getByTestId('player-name').fill(name)
@@ -10,6 +14,7 @@ async function createTeamAs(page, name, teamName = `${name} Crew`) {
 }
 
 async function joinTeamAs(page, name, code) {
+  await page.clock.setFixedTime(new Date(2026, 6, 15, 12))
   await page.goto(`/?team=${code}`)
   await page.getByTestId('player-name').fill(name)
   await page.getByTestId('join-team').click()
@@ -135,6 +140,40 @@ test('setup allows selecting line count and shows split distribution', async ({ 
   await expect(page.getByTestId('carriage-distribution')).toContainText('Line 1: 3 carriages')
   await expect(page.getByTestId('carriage-distribution')).toContainText('Line 2: 3 carriages')
   await expect(page.getByTestId('carriage-distribution')).toContainText('Line 3: 2 carriages')
+})
+
+test('December sleighs carry presents and snowfall does not block the game', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 12))
+  await createTeamAs(page, 'Santa', 'Present Delivery')
+  await expect(page.getByTestId('setup-total-parcels')).toContainText('8 presents')
+  await page.getByTestId('start-round').click()
+
+  await expect(page.getByLabel('Sleigh line-1', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: "Santa's Present Queue" })).toBeVisible()
+  await expect(page.getByTestId('parcel-parcel-1')).toContainText('Gift 1')
+  await expect(page.locator('.snowfall')).toHaveCSS('pointer-events', 'none')
+  await expect(page.locator('.snowflake').first()).toHaveCSS('pointer-events', 'none')
+  await expect(page.locator('.snowflake').first()).toHaveCSS('animation-name', 'christmas-snowfall')
+  await expect(page.locator('.carriage .wheel')).toHaveCount(0)
+  await expect(page.locator('.sleigh-runner')).toHaveCount(8)
+
+  await loadLineFully(page, 'line-1')
+  await expect(page.locator('.carriage-cargo .cargo-block')).toHaveCount(8)
+  await expect(page.getByTestId('carriage-line-1-carriage-1')).toContainText('0 presents needed')
+  await page.getByTestId('ship-line-1').click()
+  await expect(page.getByTestId('game-complete')).toBeVisible()
+})
+
+test('December snowfall respects reduced motion', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 12))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: 'Christmas Delivery Rails', exact: true })).toBeVisible()
+  await expect(page.locator('.snowfall')).toBeHidden()
+  await expect(page.locator('.snowflake').first()).toHaveCSS('animation-name', 'none')
+  await page.getByTestId('player-name').fill('Santa')
+  await expect(page.getByTestId('player-name')).toHaveValue('Santa')
 })
 
 test('creating a team with a name shows it in the lobby', async ({ page }) => {
