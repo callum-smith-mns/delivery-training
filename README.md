@@ -102,6 +102,10 @@ End-to-end tests:
 npm run test:e2e
 ```
 
+The browser suite uses the normal UI with the debug delivery score disabled.
+Shipment assertions read persisted events from the statistics API instead.
+CI also runs lint, the production build, and the frontend and API unit tests.
+
 Train animation regressions seek to the arrival and departure boundaries at
 desktop and mobile widths, including departures from horizontally scrolled lines:
 

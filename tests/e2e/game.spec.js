@@ -27,6 +27,20 @@ async function unlockProtectedView(page) {
   await page.getByTestId('unlock-protected-view').click()
 }
 
+async function expectShipped(page, total, shipment) {
+  const code = new URL(page.url()).searchParams.get('team')
+  expect(code).toBeTruthy()
+  await expect(async () => {
+    const response = await page.request.get(`/api/teams/${code}/stats`)
+    expect(response.ok()).toBe(true)
+    const { scoreEvents } = await response.json()
+    expect(scoreEvents.reduce((sum, event) => sum + event.parcelsShipped, 0)).toBe(total)
+    if (shipment) {
+      expect(scoreEvents).toEqual(expect.arrayContaining([expect.objectContaining(shipment)]))
+    }
+  }).toPass({ timeout: 5000 })
+}
+
 // The controlling player is the one who both sees this line's train and has a
 // draggable parcel in the shared pool. Parcels are no longer tied to a line, so
 // the first pool parcel (`parcel-parcel-1`) is the reliable signal.
@@ -116,6 +130,7 @@ async function carriageCountForLine(page, lineId) {
 // Parcels are a shared, fungible pool: `parcel-parcel-1` is always the next
 // available parcel while any remain, so we drag it repeatedly to fill a line.
 async function loadLineFully(page, lineId) {
+  await expect(page.getByTestId(`carriage-${lineId}-carriage-1`)).toBeVisible()
   const carriageCount = await carriageCountForLine(page, lineId)
 
   for (let index = 0; index < carriageCount; index += 1) {
@@ -230,15 +245,23 @@ test('admin can see active teams and cancel an in-game session', async ({ page }
   expect(code).toBeTruthy()
 })
 
-test('live statistics page shows persisted team status data', async ({ page }) => {
+test('live statistics page shows the persisted team in its performance filter', async ({ page }) => {
   const code = await createTeamAs(page, 'Stats Viewer')
+  await page.getByTestId('start-round').click()
+  await loadLineFully(page, 'line-1')
+  await page.getByTestId('ship-line-1').click()
+  await expect(page.getByTestId('game-complete')).toBeVisible()
   const statsPage = await page.context().newPage()
 
   await statsPage.goto('/stats')
   await unlockProtectedView(statsPage)
   await expect(statsPage.getByTestId('stats-page')).toBeVisible()
-  await expect(statsPage.getByTestId(`team-status-${code}`)).toHaveText('lobby')
-  await expect(statsPage.getByTestId('team-status-counts')).toContainText('lobby')
+  const filter = statsPage.getByTestId('stats-team-filter')
+  await expect(filter.locator(`option[value="${code}"]`)).toHaveText(`Stats Viewer Crew (${code})`)
+  await filter.selectOption(code)
+  await expect(statsPage.getByRole('heading', { name: 'Stats Viewer Crew', exact: true })).toBeVisible()
+  await expect(statsPage.getByText('Completed games: 1', { exact: true })).toBeVisible()
+  await expect(statsPage.getByText(`Team code ${code}`, { exact: false })).toBeVisible()
 })
 
 test('creating a team without a team name is rejected', async ({ page }) => {
@@ -293,8 +316,7 @@ test('host sees lobby updates and turn passes to next player after play', async 
   await expect(shipButton).toBeVisible()
   await shipButton.click()
 
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
-  await expect(page.getByTestId('score-log')).toContainText('shipped 8 on line-1')
+  await expectShipped(page, 8, { lineId: 'line-1', parcelsShipped: 8 })
 
   // The train now animates onto the previously waiting player's screen. The
   // player who just shipped keeps an empty rail (their part is complete).
@@ -363,16 +385,16 @@ test('dragging a parcel near the screen edges scrolls the page', async ({ page }
   await expect(page.getByTestId('drag-overlay')).toBeVisible()
 
   const initialScrollY = await page.evaluate(() => window.scrollY)
-  await page.mouse.move(startX + 10, 695)
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY), { timeout: 3000 })
-    .toBeGreaterThan(initialScrollY)
-
-  const bottomScrollY = await page.evaluate(() => window.scrollY)
   await page.mouse.move(startX + 10, 5)
   await expect
     .poll(() => page.evaluate(() => window.scrollY), { timeout: 3000 })
-    .toBeLessThan(bottomScrollY)
+    .toBeLessThan(initialScrollY)
+
+  const topScrollY = await page.evaluate(() => window.scrollY)
+  await page.mouse.move(startX + 10, page.viewportSize().height - 5)
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY), { timeout: 3000 })
+    .toBeGreaterThan(topScrollY)
 
   await page.mouse.up()
 })
@@ -440,7 +462,7 @@ test('dropping a parcel outside carriages keeps it on platform', async ({ page }
   await page.getByTestId('start-round').click()
 
   const parcel = page.getByTestId('parcel-parcel-1')
-  await performDrag(page, parcel, page.getByLabel('Shipping score'), {
+  await performDrag(page, parcel, page.getByRole('heading', { name: 'Delivery Rails Team Round' }), {
     expectDrop: false,
   })
 
@@ -491,7 +513,7 @@ test('single-player game completes and train leaves after last shipment', async 
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
   await expect(page.getByTestId('game-complete')).toContainText('Game 1 Complete')
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
   await expect(page.getByTestId('ship-line-1')).toHaveCount(0)
 })
 
@@ -505,7 +527,7 @@ test('a completed game can be restarted and each game is tracked separately', as
   await page.getByTestId('ship-line-1').click()
 
   await expect(page.getByTestId('game-complete')).toContainText('Game 1 Complete')
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 
   // Start again takes the team back to the lobby.
   await page.getByTestId('play-again').click()
@@ -518,18 +540,18 @@ test('a completed game can be restarted and each game is tracked separately', as
   await page.getByTestId('start-round').click()
   await expect(page.getByTestId('carriage-line-2-carriage-1')).toBeVisible()
 
-  // The score log starts fresh for the new game.
-  await expect(page.getByTestId('total-shipped')).toContainText('0 parcels shipped')
+  // Persisted shipment history starts fresh for the new game.
+  await expectShipped(page, 0)
 
   await loadLineFully(page, 'line-1')
   await page.getByTestId('ship-line-1').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('4 parcels shipped')
+  await expectShipped(page, 4)
 
   await loadLineFully(page, 'line-2')
   await page.getByTestId('ship-line-2').click()
 
   await expect(page.getByTestId('game-complete')).toContainText('Game 2 Complete')
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 })
 
 test('shipped train slides out to the right instead of disappearing', async ({ page }) => {
@@ -734,8 +756,7 @@ test('two lines can be loaded and shipped independently by one player', async ({
 
   await page.getByTestId('ship-line-1').click()
 
-  await expect(page.getByTestId('total-shipped')).toContainText('4 parcels shipped')
-  await expect(page.getByTestId('score-log')).toContainText('shipped 4 on line-1')
+  await expectShipped(page, 4, { lineId: 'line-1', parcelsShipped: 4 })
   await expect(page.getByTestId('ship-line-1')).toHaveCount(0)
   await expect(page.getByTestId('carriage-line-2-carriage-1')).toBeVisible()
 
@@ -745,7 +766,7 @@ test('two lines can be loaded and shipped independently by one player', async ({
   await page.getByTestId('ship-line-2').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 })
 
 test('three lines distribute carriages and each ships to complete the round', async ({ page }) => {
@@ -760,17 +781,17 @@ test('three lines distribute carriages and each ships to complete the round', as
 
   await loadLineFully(page, 'line-1')
   await page.getByTestId('ship-line-1').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('3 parcels shipped')
+  await expectShipped(page, 3)
 
   await loadLineFully(page, 'line-2')
   await page.getByTestId('ship-line-2').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('6 parcels shipped')
+  await expectShipped(page, 6)
 
   await loadLineFully(page, 'line-3')
   await page.getByTestId('ship-line-3').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 })
 
 test('the bottom line can be filled and shipped first while other lines remain', async ({ page }) => {
@@ -790,7 +811,7 @@ test('the bottom line can be filled and shipped first while other lines remain',
 
   await expect(page.getByTestId('ship-line-3')).toBeVisible()
   await page.getByTestId('ship-line-3').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('2 parcels shipped')
+  await expectShipped(page, 2)
 })
 
 test('carriages can be filled in any order, not just right to left', async ({ page }) => {
@@ -888,7 +909,7 @@ test('a shipped line leaves and does not accept more parcels', async ({ page }) 
   await loadLineFully(page, 'line-1')
   await page.getByTestId('ship-line-1').click()
 
-  await expect(page.getByTestId('total-shipped')).toContainText('4 parcels shipped')
+  await expectShipped(page, 4)
   await expect(page.getByTestId('train-line-1')).toHaveClass(/departed/)
 })
 
@@ -919,7 +940,7 @@ test('two players relay both lines of a round through the full cycle', async ({ 
   await loadLineFully(firstActor, 'line-2')
   await firstActor.getByTestId('ship-line-2').click()
 
-  await expect(firstActor.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(firstActor, 8)
 
   // Both trains now relay to the second player, who completes the round.
   await expect(secondActor.getByTestId('train-line-1')).toBeVisible()
@@ -931,7 +952,7 @@ test('two players relay both lines of a round through the full cycle', async ({ 
   await secondActor.getByTestId('ship-line-2').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('16 parcels shipped')
+  await expectShipped(page, 16)
 
   await guestContext.close()
 })
@@ -974,7 +995,7 @@ test('a shipped train relays from one player to the next across a full round', a
   await secondOwner.getByTestId('ship-line-1').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('16 parcels shipped')
+  await expectShipped(page, 16)
 
   await guestContext.close()
 })
@@ -1067,16 +1088,16 @@ test('every parcel across all lines in a three-line scene is dragged into a carr
   expect(remainingParcels).toBe(0)
 
   await page.getByTestId('ship-line-1').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('3 parcels shipped')
+  await expectShipped(page, 3)
   await page.getByTestId('ship-line-2').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('6 parcels shipped')
+  await expectShipped(page, 6)
   await page.getByTestId('ship-line-3').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 })
 
-test('the API-served stats report analyses completed games', async ({ page }) => {
+test('the API-served stats report analyses completed games', async ({ page }, testInfo) => {
   const code = await createTeamAs(page, 'Solo', 'Report Crew')
   await page.getByTestId('line-count-select').selectOption('1')
   await page.getByTestId('start-round').click()
@@ -1086,8 +1107,8 @@ test('the API-served stats report analyses completed games', async ({ page }) =>
   await page.getByTestId('ship-line-1').click()
   await expect(page.getByTestId('game-complete')).toBeVisible()
 
-  // The report is a static page served by the API service on port 3001.
-  await page.goto('http://127.0.0.1:3001/report')
+  // Use the configured API server so this report reads the same test data.
+  await page.goto(new URL('/report', testInfo.config.metadata.apiBaseURL).href)
   await page.getByLabel('Password').fill('wrong-password')
   await page.getByRole('button', { name: 'Enter' }).click()
   await expect(page.getByRole('alert')).toHaveText('Incorrect password.')

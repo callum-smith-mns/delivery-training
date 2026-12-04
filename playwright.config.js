@@ -6,6 +6,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: 'list',
+  metadata: { apiBaseURL: 'http://127.0.0.1:3001' },
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
@@ -19,6 +20,7 @@ export default defineConfig({
     },
     {
       command: 'npm run dev -- --host 127.0.0.1 --port 4173',
+      env: { VITE_SHOW_DELIVERY_SCORE: 'false' },
       url: 'http://127.0.0.1:4173',
       reuseExistingServer: false,
       timeout: 120000,
