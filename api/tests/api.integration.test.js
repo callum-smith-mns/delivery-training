@@ -142,7 +142,7 @@ describe('Delivery API integration', () => {
     for (const lineId of ['line-1', 'line-2']) {
       const line = started.body.team.game.lines.find((entry) => entry.id === lineId)
 
-      started = await request(app)
+      await request(app)
         .post(`/api/teams/${teamCode}/load`)
         .send({
           playerId: soloId,

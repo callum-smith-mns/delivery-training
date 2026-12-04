@@ -385,23 +385,17 @@
   min-width: 0;
 }
 
-/* Per-line horizontal scroll: each settled train scrolls independently so a
-   consist wider than the screen stays reachable. Bottom padding leaves room for
-   the wheels that sit just below the carriages. */
-.train-scroll.is-scrollable {
-  overflow-x: auto;
-  overflow-y: hidden;
+/* Keep the same scroll container and wheel clearance during animations.
+   Hidden overflow preserves the departure's current horizontal scroll offset. */
+.train-scroll {
+  overflow: hidden;
   padding-bottom: 14px;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-x;
 }
 
-/* When scrolling, the consist must take its full natural width (not clamp to
-   the container) so the off-screen carriages create a scrollable overflow. */
-.train-scroll.is-scrollable .train-consist {
-  width: max-content;
-  margin-left: 0;
-  margin-right: 0;
+.train-scroll.is-scrollable {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
 }
 
 .train-consist {
@@ -409,8 +403,8 @@
   align-items: end;
   justify-content: center;
   gap: 10px;
-  width: fit-content;
-  margin: 0 auto 8px;
+  width: max-content;
+  margin: 0 0 8px;
   transition: transform 1.2s ease-in;
 }
 
@@ -420,7 +414,7 @@
 
 @keyframes arriveFromLeft {
   from {
-    transform: translateX(-140vw);
+    transform: translateX(calc(-100% - 100vw));
   }
   to {
     transform: translateX(0);
@@ -444,7 +438,7 @@
     transform: translateX(0);
   }
   to {
-    transform: translateX(140vw);
+    transform: translateX(calc(100% + 100vw));
   }
 }
 

@@ -1,4 +1,3 @@
-import React from 'react'
 import GameScene from './components/GameScene'
 import LiveStatsPage from './components/LiveStatsPage'
 import SeasonalTheme from './components/SeasonalTheme'

@@ -27,6 +27,20 @@ async function unlockProtectedView(page) {
   await page.getByTestId('unlock-protected-view').click()
 }
 
+async function expectShipped(page, total, shipment) {
+  const code = new URL(page.url()).searchParams.get('team')
+  expect(code).toBeTruthy()
+  await expect(async () => {
+    const response = await page.request.get(`/api/teams/${code}/stats`)
+    expect(response.ok()).toBe(true)
+    const { scoreEvents } = await response.json()
+    expect(scoreEvents.reduce((sum, event) => sum + event.parcelsShipped, 0)).toBe(total)
+    if (shipment) {
+      expect(scoreEvents).toEqual(expect.arrayContaining([expect.objectContaining(shipment)]))
+    }
+  }).toPass({ timeout: 5000 })
+}
+
 // The controlling player is the one who both sees this line's train and has a
 // draggable parcel in the shared pool. Parcels are no longer tied to a line, so
 // the first pool parcel (`parcel-parcel-1`) is the reliable signal.
@@ -53,6 +67,12 @@ async function getActivePageForLine(pages, lineId) {
 // far more reliable than locator.dragTo for dnd-kit.
 async function performDrag(page, source, target, { expectDrop = true } = {}) {
   await waitForTrainsSettled(page)
+  if (expectDrop) {
+    // Keep the drop point away from the line's auto-scroll edges while dragging.
+    await target.evaluate((element) => {
+      element.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
+    })
+  }
   await source.scrollIntoViewIfNeeded()
   const sourceBox = await source.boundingBox()
   const targetBox = await target.boundingBox()
@@ -65,15 +85,14 @@ async function performDrag(page, source, target, { expectDrop = true } = {}) {
   await page.mouse.down()
   await page.mouse.move(targetX, targetY, { steps: 12 })
   await expect(page.getByTestId('drag-overlay')).toBeVisible()
+  await page.mouse.move(targetX + 1, targetY + 1)
+  await page.mouse.move(targetX, targetY)
 
   if (expectDrop) {
     // Wait until dnd-kit reports the pointer is over the target carriage (it
     // adds the drop-target class) so the drop registers deterministically on
     // the intended carriage, even when the machine is under load.
     await expect(target).toHaveClass(/drop-target/)
-  } else {
-    await page.mouse.move(targetX + 1, targetY + 1)
-    await page.mouse.move(targetX, targetY)
   }
   await page.mouse.up()
 }
@@ -116,6 +135,7 @@ async function carriageCountForLine(page, lineId) {
 // Parcels are a shared, fungible pool: `parcel-parcel-1` is always the next
 // available parcel while any remain, so we drag it repeatedly to fill a line.
 async function loadLineFully(page, lineId) {
+  await expect(page.getByTestId(`carriage-${lineId}-carriage-1`)).toBeVisible()
   const carriageCount = await carriageCountForLine(page, lineId)
 
   for (let index = 0; index < carriageCount; index += 1) {
@@ -230,15 +250,23 @@ test('admin can see active teams and cancel an in-game session', async ({ page }
   expect(code).toBeTruthy()
 })
 
-test('live statistics page shows persisted team status data', async ({ page }) => {
+test('live statistics page shows the persisted team in its performance filter', async ({ page }) => {
   const code = await createTeamAs(page, 'Stats Viewer')
+  await page.getByTestId('start-round').click()
+  await loadLineFully(page, 'line-1')
+  await page.getByTestId('ship-line-1').click()
+  await expect(page.getByTestId('game-complete')).toBeVisible()
   const statsPage = await page.context().newPage()
 
   await statsPage.goto('/stats')
   await unlockProtectedView(statsPage)
   await expect(statsPage.getByTestId('stats-page')).toBeVisible()
-  await expect(statsPage.getByTestId(`team-status-${code}`)).toHaveText('lobby')
-  await expect(statsPage.getByTestId('team-status-counts')).toContainText('lobby')
+  const filter = statsPage.getByTestId('stats-team-filter')
+  await expect(filter.locator(`option[value="${code}"]`)).toHaveText(`Stats Viewer Crew (${code})`)
+  await filter.selectOption(code)
+  await expect(statsPage.getByRole('heading', { name: 'Stats Viewer Crew', exact: true })).toBeVisible()
+  await expect(statsPage.getByText('Completed games: 1', { exact: true })).toBeVisible()
+  await expect(statsPage.getByText(`Team code ${code}`, { exact: false })).toBeVisible()
 })
 
 test('creating a team without a team name is rejected', async ({ page }) => {
@@ -293,8 +321,7 @@ test('host sees lobby updates and turn passes to next player after play', async 
   await expect(shipButton).toBeVisible()
   await shipButton.click()
 
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
-  await expect(page.getByTestId('score-log')).toContainText('shipped 8 on line-1')
+  await expectShipped(page, 8, { lineId: 'line-1', parcelsShipped: 8 })
 
   // The train now animates onto the previously waiting player's screen. The
   // player who just shipped keeps an empty rail (their part is complete).
@@ -363,16 +390,16 @@ test('dragging a parcel near the screen edges scrolls the page', async ({ page }
   await expect(page.getByTestId('drag-overlay')).toBeVisible()
 
   const initialScrollY = await page.evaluate(() => window.scrollY)
-  await page.mouse.move(startX + 10, 695)
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY), { timeout: 3000 })
-    .toBeGreaterThan(initialScrollY)
-
-  const bottomScrollY = await page.evaluate(() => window.scrollY)
   await page.mouse.move(startX + 10, 5)
   await expect
     .poll(() => page.evaluate(() => window.scrollY), { timeout: 3000 })
-    .toBeLessThan(bottomScrollY)
+    .toBeLessThan(initialScrollY)
+
+  const topScrollY = await page.evaluate(() => window.scrollY)
+  await page.mouse.move(startX + 10, page.viewportSize().height - 5)
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY), { timeout: 3000 })
+    .toBeGreaterThan(topScrollY)
 
   await page.mouse.up()
 })
@@ -440,7 +467,7 @@ test('dropping a parcel outside carriages keeps it on platform', async ({ page }
   await page.getByTestId('start-round').click()
 
   const parcel = page.getByTestId('parcel-parcel-1')
-  await performDrag(page, parcel, page.getByLabel('Shipping score'), {
+  await performDrag(page, parcel, page.getByRole('heading', { name: 'Delivery Rails Team Round' }), {
     expectDrop: false,
   })
 
@@ -491,7 +518,7 @@ test('single-player game completes and train leaves after last shipment', async 
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
   await expect(page.getByTestId('game-complete')).toContainText('Game 1 Complete')
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
   await expect(page.getByTestId('ship-line-1')).toHaveCount(0)
 })
 
@@ -505,7 +532,7 @@ test('a completed game can be restarted and each game is tracked separately', as
   await page.getByTestId('ship-line-1').click()
 
   await expect(page.getByTestId('game-complete')).toContainText('Game 1 Complete')
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 
   // Start again takes the team back to the lobby.
   await page.getByTestId('play-again').click()
@@ -518,18 +545,18 @@ test('a completed game can be restarted and each game is tracked separately', as
   await page.getByTestId('start-round').click()
   await expect(page.getByTestId('carriage-line-2-carriage-1')).toBeVisible()
 
-  // The score log starts fresh for the new game.
-  await expect(page.getByTestId('total-shipped')).toContainText('0 parcels shipped')
+  // Persisted shipment history starts fresh for the new game.
+  await expectShipped(page, 0)
 
   await loadLineFully(page, 'line-1')
   await page.getByTestId('ship-line-1').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('4 parcels shipped')
+  await expectShipped(page, 4)
 
   await loadLineFully(page, 'line-2')
   await page.getByTestId('ship-line-2').click()
 
   await expect(page.getByTestId('game-complete')).toContainText('Game 2 Complete')
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 })
 
 test('shipped train slides out to the right instead of disappearing', async ({ page }) => {
@@ -623,53 +650,88 @@ test.describe('train resting alignment with horizontal scrolling', () => {
     expect(Math.abs(measured.restingOffset)).toBeLessThanOrEqual(1)
   })
 
-  test('the arrival slide lands at the same left resting position (no centre jump)', async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 900 })
-    await createTeamAs(page, 'Arrival Watcher')
-    await page.getByTestId('line-count-select').selectOption('4')
-    await page.getByTestId('start-round').click()
+  for (const width of [1440, 360]) {
+    for (const lineCount of [4, 1]) {
+      test(`animation boundaries do not jump at ${width}px with ${lineCount} lines`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 })
+        // Freeze at animation start, then seek to exact boundaries rather than
+        // sampling after a timeout that could miss a one-frame layout jump.
+        await page.addInitScript(() => {
+          document.addEventListener('animationstart', (event) => {
+            if (event.target.dataset.testid === 'train-line-1') {
+              for (const animation of event.target.getAnimations()) {
+                animation.pause()
+              }
+            }
+          })
+        })
+        await createTeamAs(page, 'Animation Watcher')
+        await page.getByTestId('line-count-select').selectOption(String(lineCount))
+        await page.getByTestId('start-round').click()
 
-    const train = page.getByTestId('train-line-1')
+        const train = page.getByTestId('train-line-1')
+        await expect(train).toHaveClass(/arriving/)
+        const arrival = await train.evaluate((element) => {
+          const animation = element.getAnimations()[0]
+          animation.pause()
+          animation.currentTime = 0
+          const startRight = element.getBoundingClientRect().right
+          animation.currentTime = animation.effect.getTiming().duration - 0.01
+          const end = element.getBoundingClientRect().toJSON()
+          const lineLeft = element.parentElement.getBoundingClientRect().left
+          animation.finish()
+          return { startRight, end, lineLeft }
+        })
+        expect(arrival.startRight).toBeLessThanOrEqual(0)
+        expect(Math.abs(arrival.end.x - arrival.lineLeft)).toBeLessThan(1)
+        await expect(train).not.toHaveClass(/arriving/)
+        const settled = await train.boundingBox()
+        for (const dimension of ['x', 'y', 'width', 'height']) {
+          expect(Math.abs(settled[dimension] - arrival.end[dimension])).toBeLessThan(1)
+        }
 
-    // While arriving the consist is translated in from the left (negative X).
-    await expect(train).toHaveClass(/arriving/)
-    const arrivingTransform = await train.evaluate(
-      (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41,
-    )
-    expect(arrivingTransform).toBeLessThan(0)
+        const carriageCount = await carriageCountForLine(page, 'line-1')
+        for (let index = 1; index <= carriageCount; index += 1) {
+          const carriage = page.getByTestId(`carriage-line-1-carriage-${index}`)
+          await performDrag(page, page.getByTestId('parcel-parcel-1'), carriage)
+          await expect(page.getByTestId(`progress-line-1-carriage-${index}`)).toContainText('1/1')
+        }
 
-    // Once settled the transform is cleared and it rests flush left, meaning the
-    // slide ended exactly where the train sits (no snap from centre to left).
-    await waitForTrainsSettled(page)
-    const settled = await measureLine(page, 'line-1')
-    expect(Math.abs(settled.restingOffset)).toBeLessThanOrEqual(1)
-    const settledTransform = await train.evaluate(
-      (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41,
-    )
-    expect(Math.abs(settledTransform)).toBeLessThan(1)
-  })
-
-  test('the departure slide leaves from the left resting position', async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 900 })
-    await createTeamAs(page, 'Departure Watcher')
-    await page.getByTestId('line-count-select').selectOption('4')
-    await page.getByTestId('start-round').click()
-    await expect(page.getByTestId('carriage-line-1-carriage-1')).toBeVisible()
-    await waitForTrainsSettled(page)
-
-    const train = page.getByTestId('train-line-1')
-    const restingLeft = (await train.boundingBox()).x
-
-    await loadLineFully(page, 'line-1')
-    await page.getByTestId('ship-line-1').click()
-    await expect(train).toHaveClass(/departed/)
-
-    // The very start of the departure is anchored at the resting left position,
-    // then it slides rightwards off screen.
-    await page.waitForTimeout(300)
-    const midX = (await train.boundingBox()).x
-    expect(midX).toBeGreaterThan(restingLeft + 20)
-  })
+        const ship = page.getByTestId('ship-line-1')
+        await ship.scrollIntoViewIfNeeded()
+        const scroll = page.getByTestId('line-scroll-line-1')
+        const scrollLeft = await scroll.evaluate((element) => element.scrollLeft)
+        if (width === 360 && lineCount === 1) {
+          expect(scrollLeft).toBeGreaterThan(0)
+        }
+        const beforeDeparture = await train.boundingBox()
+        // Dispatch directly so Playwright does not scroll again after measuring.
+        // Pointer release also avoids dnd-kit's post-drag click suppression.
+        await ship.dispatchEvent('pointerup', { button: 0 })
+        await expect(train).toHaveClass(/departed/)
+        const departure = await train.evaluate((element) => {
+          const animation = element.getAnimations()[0]
+          animation.pause()
+          animation.currentTime = 0
+          const start = element.getBoundingClientRect().toJSON()
+          const scrollLeft = element.parentElement.scrollLeft
+          animation.currentTime = animation.effect.getTiming().duration / 2
+          const middleX = element.getBoundingClientRect().x
+          animation.currentTime = animation.effect.getTiming().duration
+          const endX = element.getBoundingClientRect().x
+          return { start, scrollLeft, middleX, endX }
+        })
+        for (const dimension of ['x', 'y', 'width', 'height']) {
+          expect(Math.abs(departure.start[dimension] - beforeDeparture[dimension])).toBeLessThan(1)
+        }
+        expect(departure.scrollLeft).toBe(scrollLeft)
+        expect(departure.middleX).toBeGreaterThan(departure.start.x)
+        expect(departure.endX).toBeGreaterThan(width)
+        await expect(train).toHaveCount(0)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      })
+    }
+  }
 })
 
 
@@ -698,8 +760,7 @@ test('two lines can be loaded and shipped independently by one player', async ({
 
   await page.getByTestId('ship-line-1').click()
 
-  await expect(page.getByTestId('total-shipped')).toContainText('4 parcels shipped')
-  await expect(page.getByTestId('score-log')).toContainText('shipped 4 on line-1')
+  await expectShipped(page, 4, { lineId: 'line-1', parcelsShipped: 4 })
   await expect(page.getByTestId('ship-line-1')).toHaveCount(0)
   await expect(page.getByTestId('carriage-line-2-carriage-1')).toBeVisible()
 
@@ -709,7 +770,7 @@ test('two lines can be loaded and shipped independently by one player', async ({
   await page.getByTestId('ship-line-2').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 })
 
 test('three lines distribute carriages and each ships to complete the round', async ({ page }) => {
@@ -724,17 +785,17 @@ test('three lines distribute carriages and each ships to complete the round', as
 
   await loadLineFully(page, 'line-1')
   await page.getByTestId('ship-line-1').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('3 parcels shipped')
+  await expectShipped(page, 3)
 
   await loadLineFully(page, 'line-2')
   await page.getByTestId('ship-line-2').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('6 parcels shipped')
+  await expectShipped(page, 6)
 
   await loadLineFully(page, 'line-3')
   await page.getByTestId('ship-line-3').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 })
 
 test('the bottom line can be filled and shipped first while other lines remain', async ({ page }) => {
@@ -754,7 +815,7 @@ test('the bottom line can be filled and shipped first while other lines remain',
 
   await expect(page.getByTestId('ship-line-3')).toBeVisible()
   await page.getByTestId('ship-line-3').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('2 parcels shipped')
+  await expectShipped(page, 2)
 })
 
 test('carriages can be filled in any order, not just right to left', async ({ page }) => {
@@ -852,7 +913,7 @@ test('a shipped line leaves and does not accept more parcels', async ({ page }) 
   await loadLineFully(page, 'line-1')
   await page.getByTestId('ship-line-1').click()
 
-  await expect(page.getByTestId('total-shipped')).toContainText('4 parcels shipped')
+  await expectShipped(page, 4)
   await expect(page.getByTestId('train-line-1')).toHaveClass(/departed/)
 })
 
@@ -883,7 +944,7 @@ test('two players relay both lines of a round through the full cycle', async ({ 
   await loadLineFully(firstActor, 'line-2')
   await firstActor.getByTestId('ship-line-2').click()
 
-  await expect(firstActor.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(firstActor, 8)
 
   // Both trains now relay to the second player, who completes the round.
   await expect(secondActor.getByTestId('train-line-1')).toBeVisible()
@@ -895,7 +956,7 @@ test('two players relay both lines of a round through the full cycle', async ({ 
   await secondActor.getByTestId('ship-line-2').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('16 parcels shipped')
+  await expectShipped(page, 16)
 
   await guestContext.close()
 })
@@ -938,7 +999,7 @@ test('a shipped train relays from one player to the next across a full round', a
   await secondOwner.getByTestId('ship-line-1').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('16 parcels shipped')
+  await expectShipped(page, 16)
 
   await guestContext.close()
 })
@@ -1031,16 +1092,16 @@ test('every parcel across all lines in a three-line scene is dragged into a carr
   expect(remainingParcels).toBe(0)
 
   await page.getByTestId('ship-line-1').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('3 parcels shipped')
+  await expectShipped(page, 3)
   await page.getByTestId('ship-line-2').click()
-  await expect(page.getByTestId('total-shipped')).toContainText('6 parcels shipped')
+  await expectShipped(page, 6)
   await page.getByTestId('ship-line-3').click()
 
   await expect(page.getByTestId('game-complete')).toBeVisible()
-  await expect(page.getByTestId('total-shipped')).toContainText('8 parcels shipped')
+  await expectShipped(page, 8)
 })
 
-test('the API-served stats report analyses completed games', async ({ page }) => {
+test('the API-served stats report analyses completed games', async ({ page }, testInfo) => {
   const code = await createTeamAs(page, 'Solo', 'Report Crew')
   await page.getByTestId('line-count-select').selectOption('1')
   await page.getByTestId('start-round').click()
@@ -1050,8 +1111,8 @@ test('the API-served stats report analyses completed games', async ({ page }) =>
   await page.getByTestId('ship-line-1').click()
   await expect(page.getByTestId('game-complete')).toBeVisible()
 
-  // The report is a static page served by the API service on port 3001.
-  await page.goto('http://127.0.0.1:3001/report')
+  // Use the configured API server so this report reads the same test data.
+  await page.goto(new URL('/report', testInfo.config.metadata.apiBaseURL).href)
   await page.getByLabel('Password').fill('wrong-password')
   await page.getByRole('button', { name: 'Enter' }).click()
   await expect(page.getByRole('alert')).toHaveText('Incorrect password.')

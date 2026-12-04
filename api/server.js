@@ -11,7 +11,6 @@ const app = createApiApp({ dbPath, basePath })
 const port = Number(globalThis.process?.env.PORT ?? 3001)
 
 app.listen(port, () => {
-  // eslint-disable-next-line no-console
   console.log(
     `Delivery API listening on http://127.0.0.1:${port}${basePath ?? ''}`,
   )

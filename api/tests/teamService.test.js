@@ -160,7 +160,7 @@ describe('TeamService', () => {
     })
 
     const firstPlayerId = state.game.lines[0].activePlayerId
-    state = await service.loadParcel({
+    await service.loadParcel({
       teamCode: created.team.code,
       playerId: firstPlayerId,
       lineId: 'line-1',
@@ -177,7 +177,7 @@ describe('TeamService', () => {
     const secondPlayerId = state.game.lines[0].activePlayerId
     expect(secondPlayerId).not.toBe(firstPlayerId)
 
-    state = await service.loadParcel({
+    await service.loadParcel({
       teamCode: created.team.code,
       playerId: secondPlayerId,
       lineId: 'line-1',
@@ -211,7 +211,7 @@ describe('TeamService', () => {
 
     for (const lineId of ['line-1', 'line-2']) {
       const line = state.game.lines.find((entry) => entry.id === lineId)
-      state = await service.loadParcel({
+      await service.loadParcel({
         teamCode: created.team.code,
         playerId: soloId,
         lineId,
@@ -236,14 +236,14 @@ describe('TeamService', () => {
     const soloId = created.session.playerId
 
     async function playSingleLineGame() {
-      let state = await service.startGame({
+      const state = await service.startGame({
         teamCode: created.team.code,
         playerId: soloId,
         lineCount: 1,
         totalCarriages: 1,
         parcelsPerCarriage: 1,
       })
-      state = await service.loadParcel({
+      await service.loadParcel({
         teamCode: created.team.code,
         playerId: soloId,
         lineId: 'line-1',

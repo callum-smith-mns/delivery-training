@@ -78,6 +78,12 @@ is separate; `VITE_API_BASE_URL` configures API requests, not UI routes.
 
 ## Testing
 
+Lint all frontend, API, and test files:
+
+```bash
+npm run lint
+```
+
 Frontend unit tests:
 
 ```bash
@@ -94,6 +100,17 @@ End-to-end tests:
 
 ```bash
 npm run test:e2e
+```
+
+The browser suite uses the normal UI with the debug delivery score disabled.
+Shipment assertions read persisted events from the statistics API instead.
+CI also runs lint, the production build, and the frontend and API unit tests.
+
+Train animation regressions seek to the arrival and departure boundaries at
+desktop and mobile widths, including departures from horizontally scrolled lines:
+
+```bash
+npm run test:e2e -- --grep "animation boundaries"
 ```
 
 Live frontend views:

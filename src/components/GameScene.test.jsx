@@ -1,10 +1,10 @@
-import React from 'react'
 import { render, screen } from '@testing-library/react'
-import GameScene, {
+import GameScene from './GameScene'
+import {
   getEdgeScrollDelta,
   getHorizontalEdgeScrollDelta,
   getTeamUrl,
-} from './GameScene'
+} from './gameSceneHelpers'
 
 describe('GameScene', () => {
   it('shows create and join controls on first screen', () => {

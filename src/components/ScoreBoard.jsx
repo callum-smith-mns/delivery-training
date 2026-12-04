@@ -1,4 +1,3 @@
-import React from 'react'
 import { useChristmasTheme } from '../theme'
 
 const SHOW_DELIVERY_SCORE = import.meta.env.VITE_SHOW_DELIVERY_SCORE === 'true'
