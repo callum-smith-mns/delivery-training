@@ -2,6 +2,15 @@
 
 Multiplayer delivery simulation game with a React frontend and a Node.js API.
 
+## Seasonal theme
+
+In December (using the player's local date), the site automatically uses a green,
+red, and gold Christmas theme with sleighs, present-carrying carriages, and wrapped
+presents. The date is rechecked every minute, including while a game is open.
+Outside December, the standard trains and parcels return. Decorative snowfall
+never captures pointer events and is hidden when reduced motion is preferred.
+Game rules and server data are unchanged.
+
 ## Project structure
 
 - `.`: frontend app, shared scripts, Playwright tests

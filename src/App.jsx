@@ -1,20 +1,23 @@
 import React from 'react'
 import GameScene from './components/GameScene'
 import LiveStatsPage from './components/LiveStatsPage'
+import SeasonalTheme from './components/SeasonalTheme'
 import './App.css'
 
 function App() {
   const page = window.location.pathname.replace(/\/+$/, '').split('/').pop()
 
-  if (page === 'admin') {
-    return <LiveStatsPage admin />
-  }
-
-  if (page === 'stats') {
-    return <LiveStatsPage />
-  }
-
-  return <GameScene initialLineCount={1} totalCarriages={8} parcelsPerCarriage={1} />
+  return (
+    <SeasonalTheme>
+      {page === 'admin' ? (
+        <LiveStatsPage admin />
+      ) : page === 'stats' ? (
+        <LiveStatsPage />
+      ) : (
+        <GameScene initialLineCount={1} totalCarriages={8} parcelsPerCarriage={1} />
+      )}
+    </SeasonalTheme>
+  )
 }
 
 export default App

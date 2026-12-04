@@ -1,8 +1,10 @@
 import React from 'react'
+import { useChristmasTheme } from '../theme'
 
 const SHOW_DELIVERY_SCORE = import.meta.env.VITE_SHOW_DELIVERY_SCORE === 'true'
 
 function ScoreBoard({ scoreEvents }) {
+  const isChristmas = useChristmasTheme()
   if (!SHOW_DELIVERY_SCORE) {
     return null
   }
@@ -16,7 +18,7 @@ function ScoreBoard({ scoreEvents }) {
     <aside className="score-board" aria-label="Shipping score">
       <h2>Delivery Score</h2>
       <p className="score-total" data-testid="total-shipped">
-        {totalShipped} parcels shipped
+        {totalShipped} {isChristmas ? 'presents' : 'parcels'} shipped
       </p>
       <ol className="score-log" data-testid="score-log">
         {scoreEvents.map((event) => (

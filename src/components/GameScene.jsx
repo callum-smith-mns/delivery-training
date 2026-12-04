@@ -23,6 +23,7 @@ import Platform from './Platform'
 import { ParcelBox } from './Parcel'
 import ScoreBoard from './ScoreBoard'
 import TrainYard from './TrainYard'
+import { useChristmasTheme } from '../theme'
 import {
   distributeCarriagesAcrossLines,
   isLineReadyToShip,
@@ -104,6 +105,8 @@ function GameScene({
   departureDurationMs = 1200,
   maxSelectableLines = 8,
 }) {
+  const isChristmas = useChristmasTheme()
+  const cargoName = isChristmas ? 'presents' : 'parcels'
   const queryTeamCode = useMemo(() => {
     const params = new URLSearchParams(window.location.search)
     return (params.get('team') ?? '').toUpperCase()
@@ -618,9 +621,11 @@ function GameScene({
     return (
       <main className="game-screen">
         <header className="game-header">
-          <h1>Delivery Rails</h1>
+          <h1>{isChristmas ? 'Christmas Delivery Rails' : 'Delivery Rails'}</h1>
           <p>
-            Split work into parallel train carriages to ship customer value earlier.
+            {isChristmas
+              ? 'Load the sleigh carriages with presents and deliver the best peak ever.'
+              : 'Split work into parallel train carriages to ship customer value earlier.'}
           </p>
         </header>
 
@@ -732,7 +737,7 @@ function GameScene({
               <ol className="setup-distribution">
                 {team.games.map((pastGame) => (
                   <li key={`game-${pastGame.gameNumber}`}>
-                    Game {pastGame.gameNumber}: {pastGame.parcelsShipped} parcels shipped
+                    Game {pastGame.gameNumber}: {pastGame.parcelsShipped} {cargoName} shipped
                   </li>
                 ))}
               </ol>
@@ -743,9 +748,9 @@ function GameScene({
             <>
               <h2>Round Setup</h2>
               <p data-testid="setup-total-parcels">
-                This round has {totalParcels} parcels to deliver.
+                This round has {totalParcels} {cargoName} to deliver.
               </p>
-              <label htmlFor="line-count-select">Train lines</label>
+              <label htmlFor="line-count-select">{isChristmas ? 'Sleigh lines' : 'Train lines'}</label>
               <select
                 id="line-count-select"
                 data-testid="line-count-select"
@@ -802,14 +807,14 @@ function GameScene({
     return (
       <main className="game-screen">
         <header className="game-header">
-          <h1>Delivery Rails Complete</h1>
+          <h1>{isChristmas ? 'Christmas Deliveries Complete' : 'Delivery Rails Complete'}</h1>
           <p>
             You are {playersById[session.playerId]?.name}. Team code: {team.code}
           </p>
         </header>
         <section className="setup-panel" data-testid="game-complete" aria-label="Game complete">
           <h2>Game {gameNumber} Complete</h2>
-          <p>All trains have shipped for every team member.</p>
+          <p>All {isChristmas ? 'sleighs' : 'trains'} have shipped for every team member.</p>
           <button
             type="button"
             className="start-button"
@@ -831,7 +836,7 @@ function GameScene({
   return (
     <main className="game-screen">
       <header className="game-header">
-        <h1>Delivery Rails Team Round</h1>
+        <h1>{isChristmas ? 'Christmas Delivery Team Round' : 'Delivery Rails Team Round'}</h1>
         <p>
           You are {playersById[session.playerId]?.name}. Team code: {team.code}
         </p>

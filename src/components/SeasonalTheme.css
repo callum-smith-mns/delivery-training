@@ -1,0 +1,270 @@
+.christmas-theme {
+  --festive-green: #103e2e;
+  --festive-red: #a32135;
+  --festive-gold: #e9bd57;
+  --festive-cream: #fff0c4;
+  min-height: 100vh;
+  color: var(--festive-green);
+  background: #0a2b20;
+}
+
+.christmas-theme .game-screen {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 10% 0%, #e9bd5726, transparent 45%),
+    radial-gradient(ellipse at 90% 15%, #a321354d, transparent 40%),
+    linear-gradient(160deg, #19543c, #0a2b20);
+}
+
+.christmas-theme .game-header {
+  border-bottom: 3px solid var(--festive-gold);
+  padding-bottom: 16px;
+}
+
+.christmas-theme .game-header h1 {
+  color: var(--festive-gold);
+  text-shadow: 2px 3px #661424;
+}
+
+.christmas-theme .game-header p,
+.christmas-theme .line-owner {
+  color: var(--festive-cream);
+}
+
+.christmas-theme :is(.setup-panel, .score-board, .stats-panel, .yard-waiting, .rail-waiting) {
+  border-color: var(--festive-gold);
+  border-top: 6px solid var(--festive-red);
+  background: #f7e5b7;
+  box-shadow: inset 0 -6px #d8bc75, 0 6px 18px #0003;
+  color: var(--festive-green);
+}
+
+.christmas-theme .setup-option {
+  border-color: var(--festive-green);
+  background: #fff0c4;
+  box-shadow: inset 0 -5px #e6cd91;
+}
+
+.christmas-theme :is(h2, h3, label, .score-total, .score-log, .setup-caption, .setup-distribution, .stats-caption, .stats-toolbar, .stats-toolbar span, .stats-legend, .chart-title) {
+  color: var(--festive-green);
+}
+
+.christmas-theme :is(.setup-input, select) {
+  border-color: #276047;
+  background: #fff8df;
+  color: var(--festive-green);
+}
+
+.christmas-theme :is(.setup-button, .start-button, .ship-button) {
+  background: var(--festive-red);
+  border-color: var(--festive-gold);
+  color: var(--festive-cream);
+  box-shadow: 0 3px #671323;
+}
+
+.christmas-theme :is(.setup-button, .start-button, .ship-button):enabled:hover {
+  background: #7e1729;
+}
+
+.christmas-theme :focus-visible {
+  outline: 3px solid var(--festive-red);
+  outline-offset: 3px;
+}
+
+.christmas-theme :is(.required-mark, .error-message) {
+  color: #8d172c;
+}
+
+.christmas-theme :is(.stats-table th, .stats-table td, .stats-group, .team-admin-row) {
+  border-color: #b68b35;
+}
+
+.christmas-theme .stats-table th {
+  background: var(--festive-green);
+  color: var(--festive-cream);
+}
+
+.christmas-theme .stats-table .summary-row td {
+  background: #ecd292;
+  color: var(--festive-green);
+}
+
+.christmas-theme .platform {
+  border-color: var(--festive-gold);
+  background: linear-gradient(135deg, #8b1d30, #571220);
+  box-shadow: inset 0 6px #bb4052;
+}
+
+.christmas-theme .platform-header :is(h2, p) {
+  color: var(--festive-cream);
+}
+
+.christmas-theme .track {
+  height: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(#fff8e4 0 35%, #e9bd57 35% 65%, #b68b35 65%);
+  box-shadow: 0 4px 12px #0003;
+}
+
+.christmas-theme .sleigh {
+  height: 82px;
+  border: 0;
+  background: none;
+}
+
+.sleigh-art {
+  position: absolute;
+  inset: auto 0 -10px;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.christmas-theme .sleigh .ship-button {
+  top: 65%;
+}
+
+.christmas-theme .carriage {
+  border-color: var(--festive-gold);
+  border-radius: 5px 5px 16px 16px;
+  background: linear-gradient(135deg, #216345, #103e2e);
+  box-shadow: inset 0 4px #38845f;
+}
+
+.christmas-theme .carriage :is(.carriage-progress, .carriage-remaining, .carriage-note) {
+  color: var(--festive-cream);
+}
+
+.sleigh-runner {
+  position: absolute;
+  left: -3px;
+  right: -7px;
+  bottom: -13px;
+  height: 10px;
+  border: 3px solid var(--festive-gold);
+  border-top: 0;
+  border-radius: 0 0 16px 7px;
+}
+
+.christmas-theme .carriage.can-drop {
+  outline-color: var(--festive-gold);
+}
+
+.christmas-theme .carriage.drop-target {
+  outline: 4px solid #fff0c4;
+  background: #2c7953;
+}
+
+.christmas-theme .cargo-block {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-color: var(--festive-gold);
+  background:
+    linear-gradient(90deg, transparent 38%, #e9bd57 38% 62%, transparent 62%),
+    linear-gradient(transparent 38%, #e9bd57 38% 62%, transparent 62%),
+    #b82c3d;
+}
+
+.christmas-theme .carriage-cargo {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.christmas-theme .parcel:not(.parcel-placeholder) {
+  position: relative;
+  border-color: var(--festive-gold);
+  background:
+    linear-gradient(90deg, transparent 43%, #e9bd57 43% 57%, transparent 57%),
+    linear-gradient(transparent 38%, #e9bd57 38% 54%, transparent 54%),
+    linear-gradient(135deg, #c03549, #8b1d30);
+}
+
+.christmas-theme .parcel-label {
+  z-index: 1;
+  background: var(--festive-green);
+  color: var(--festive-cream);
+  padding: 2px 5px;
+  border: 1px solid var(--festive-gold);
+  transform: rotate(-6deg);
+}
+
+.christmas-theme .parcel-knot {
+  position: absolute;
+  top: -8px;
+  left: calc(50% - 7px);
+  background: var(--festive-gold);
+}
+
+.christmas-theme .parcel-knot::before,
+.christmas-theme .parcel-knot::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 13px;
+  height: 9px;
+  border: 3px solid var(--festive-gold);
+  border-radius: 70% 70% 0 70%;
+}
+
+.christmas-theme .parcel-knot::before {
+  right: 5px;
+  transform: rotate(12deg);
+}
+
+.christmas-theme .parcel-knot::after {
+  left: 5px;
+  transform: scaleX(-1) rotate(12deg);
+}
+
+.christmas-theme .parcel-grid {
+  row-gap: 18px;
+  padding-top: 8px;
+}
+
+.christmas-theme .parcel-placeholder {
+  background: #103e2e66;
+  border: 3px dashed #e9bd5766;
+}
+
+.snowfall,
+.snowfall * {
+  pointer-events: none;
+}
+
+.snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  overflow: hidden;
+}
+
+.snowflake {
+  position: absolute;
+  top: -12px;
+  left: var(--left);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.65;
+  animation: christmas-snowfall var(--duration) var(--delay) linear infinite;
+}
+
+@keyframes christmas-snowfall {
+  to {
+    transform: translate(var(--drift), calc(100vh + 24px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall {
+    display: none;
+  }
+
+  .snowflake {
+    animation: none;
+  }
+}
