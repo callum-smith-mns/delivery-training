@@ -66,12 +66,12 @@ VITE_SHOW_DELIVERY_SCORE=true npm run build
 
 Build the UI with `npm run build` and upload the contents of `dist/`, including
 the hidden `.htaccess` file, to the site's document root or a subfolder. The build copies
-`public/.htaccess` automatically; it serves `index.html` for `/admin` and `/stats`
+`public/.htaccess` automatically; it serves `index.html` for `/admin`, `/stats`, and `/race`
 without rewriting API requests or existing files and directories.
 
 Apache must have `mod_rewrite` enabled and allow these directives with
 `AllowOverride FileInfo` (or `AllowOverride All`) for the deployment directory.
-The UI recognizes `/admin` and `/stats` under the deployment folder, for example
+The UI recognizes `/admin`, `/stats`, and `/race` under the deployment folder, for example
 `/delivery-rails/admin`. Trailing slashes on these routes are redirected away so
 relative asset URLs resolve correctly. API hosting or reverse proxy configuration
 is separate; `VITE_API_BASE_URL` configures API requests, not UI routes.
@@ -117,8 +117,14 @@ Live frontend views:
 
 - `/stats`: live team status and statistics
 - `/admin`: live team counts and active-session cancellation
+- `/race`: animated all-team race lanes, live shipment counts, and a score timeline.
+  Polls every second while open. Rank and car position reflect shipped plus currently
+  loaded parcels as a percentage of the current run's total relay workload; the
+  graph counts shipped parcels (including each relay handoff). Ties share a rank.
+  Each team's race resets on restart or cancellation. Reduced motion is supported.
+  Failed updates show an error and retain the last successful snapshot.
 
-Both views show a client-side password prompt. The dummy password is
+All three views share navigation and show a client-side password prompt. The dummy password is
 `TheConductorIsHere`; it is intentionally stored in the frontend JavaScript and
 does not provide real security.
 

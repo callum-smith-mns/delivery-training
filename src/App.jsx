@@ -12,6 +12,8 @@ function App() {
         <LiveStatsPage admin />
       ) : page === 'stats' ? (
         <LiveStatsPage />
+      ) : page === 'race' ? (
+        <LiveStatsPage race />
       ) : (
         <GameScene initialLineCount={1} totalCarriages={8} parcelsPerCarriage={1} />
       )}

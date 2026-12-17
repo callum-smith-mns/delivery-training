@@ -7,7 +7,7 @@ vi.mock('./components/GameScene', () => ({
 }))
 
 vi.mock('./components/LiveStatsPage', () => ({
-  default: ({ admin }) => <div>{admin ? 'Admin page' : 'Stats page'}</div>,
+  default: ({ admin, race }) => <div>{admin ? 'Admin page' : race ? 'Race page' : 'Stats page'}</div>,
 }))
 
 afterEach(() => {
@@ -23,6 +23,9 @@ describe('App routing', () => {
     ['/stats', 'Stats page'],
     ['/delivery-rails/stats', 'Stats page'],
     ['/delivery-rails/stats/', 'Stats page'],
+    ['/race', 'Race page'],
+    ['/delivery-rails/race', 'Race page'],
+    ['/delivery-rails/race/', 'Race page'],
     ['/', 'Game page'],
     ['/delivery-rails/', 'Game page'],
     ['/delivery-rails/administrator', 'Game page'],
