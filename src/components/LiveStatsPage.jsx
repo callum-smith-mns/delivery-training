@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { cancelTeam, getAdminOverview } from '../api/client'
 import { analyzeTeams } from '../stats/analysis'
 import { StatsGroup, StatsOverview } from './StatsCharts'
+import LiveRace from './LiveRace'
 
 const ADMIN_PASSWORD = 'TheConductorIsHere'
 
-function LiveStatsPage({ admin = false }) {
+function LiveStatsPage({ admin = false, race = false }) {
   const [isAuthorized, setIsAuthorized] = useState(false)
   const [password, setPassword] = useState('')
   const [passwordError, setPasswordError] = useState('')
@@ -13,6 +14,7 @@ function LiveStatsPage({ admin = false }) {
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [selectedCode, setSelectedCode] = useState('')
+  const [updatedAt, setUpdatedAt] = useState(null)
 
   useEffect(() => {
     if (!isAuthorized) {
@@ -20,6 +22,7 @@ function LiveStatsPage({ admin = false }) {
     }
 
     let isAlive = true
+    let timeoutId
 
     async function refresh() {
       try {
@@ -28,22 +31,24 @@ function LiveStatsPage({ admin = false }) {
           setOverview(nextOverview)
           setError('')
           setIsLoading(false)
+          setUpdatedAt(Date.now())
         }
       } catch (requestError) {
         if (isAlive) {
           setError(requestError.message)
           setIsLoading(false)
         }
+      } finally {
+        if (isAlive) timeoutId = window.setTimeout(refresh, race ? 1000 : 5000)
       }
     }
 
     refresh()
-    const intervalId = window.setInterval(refresh, 5000)
     return () => {
       isAlive = false
-      window.clearInterval(intervalId)
+      window.clearTimeout(timeoutId)
     }
-  }, [isAuthorized])
+  }, [isAuthorized, race])
 
   function handleUnlock(event) {
     event.preventDefault()
@@ -76,12 +81,21 @@ function LiveStatsPage({ admin = false }) {
     }
   }
 
-  const title = admin ? 'Session Admin' : 'Live Statistics'
+  const title = admin ? 'Session Admin' : race ? 'Live Team Race' : 'Live Statistics'
+  const basePath = window.location.pathname.replace(/\/+$/, '').replace(/\/[^/]*$/, '')
+  const navigation = (
+    <nav className="stats-navigation" aria-label="Admin and statistics">
+      <a href={`${basePath}/admin`} aria-current={admin ? 'page' : undefined}>Admin</a>
+      <a href={`${basePath}/stats`} aria-current={!admin && !race ? 'page' : undefined}>Statistics</a>
+      <a href={`${basePath}/race`} aria-current={race ? 'page' : undefined}>Live race</a>
+    </nav>
+  )
 
   if (!isAuthorized) {
     return (
       <main className="game-screen" data-testid="protected-screen">
         <header className="game-header">
+          {navigation}
           <h1>{title}</h1>
           <p>Enter the access password to continue.</p>
         </header>
@@ -109,18 +123,19 @@ function LiveStatsPage({ admin = false }) {
     )
   }
 
-  const analyzedTeams = overview ? analyzeTeams({ teams: Object.fromEntries(overview.teams.map((team) => [team.code, team])) }) : []
+  const analyzedTeams = overview && !admin && !race ? analyzeTeams({ teams: Object.fromEntries(overview.teams.map((team) => [team.code, team])) }) : []
   const selectedTeam = analyzedTeams.find((team) => team.code === selectedCode) ?? analyzedTeams[0]
 
   return (
-    <main className={`game-screen ${admin ? '' : 'stats-report-screen'}`} data-testid={admin ? 'admin-page' : 'stats-page'}>
+    <main className={`game-screen ${admin ? '' : 'stats-report-screen'} ${race ? 'race-screen' : ''}`} data-testid={admin ? 'admin-page' : race ? 'race-page' : 'stats-page'}>
       <header className="game-header">
+        {navigation}
         <h1>{title}</h1>
-        <p>{admin ? 'Live session data refreshes automatically.' : 'Live analysis of every team\'s relay performance.'}</p>
+        <p>{admin ? 'Live session data refreshes automatically.' : race ? 'Every parcel counts. Watch the relay unfold.' : 'Live analysis of every team\'s relay performance.'}</p>
       </header>
       {isLoading ? <p>Loading session data...</p> : null}
       {error ? <p className="error-message">{error}</p> : null}
-      {overview && !admin ? (
+      {overview && race ? <LiveRace teams={overview.teams} updatedAt={updatedAt} stale={Boolean(error)} /> : overview && !admin ? (
         <>
           <div className="stats-toolbar">
             <label htmlFor="stats-team-filter">Team</label>
